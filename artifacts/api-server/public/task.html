@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Complete Task - L1 Earning System</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    /* ── পুরো পেজের scroll বন্ধ ── */
+    html, body {
+      height: 100%; overflow: hidden;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      color: #fff;
+      display: flex; flex-direction: column;
+    }
+
+    .floating-timer {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 1000;
+      background: rgba(15, 20, 40, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 2px solid #00d4aa;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .floating-timer .brand { font-size: 0.95rem; font-weight: 700; color: #00d4aa; white-space: nowrap; }
+
+    .floating-timer .timer-display {
+      display: flex; align-items: center; gap: 10px; flex: 1; justify-content: center;
+    }
+
+    .timer-ring { position: relative; width: 52px; height: 52px; flex-shrink: 0; }
+    .timer-ring svg { transform: rotate(-90deg); width: 52px; height: 52px; }
+    .timer-ring .bg-c { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 5; }
+    .timer-ring .prog-c {
+      fill: none; stroke: #555; stroke-width: 5;
+      stroke-linecap: round; stroke-dasharray: 138; stroke-dashoffset: 138;
+      transition: stroke-dashoffset 1s linear, stroke 0.3s;
+    }
+    .timer-ring .timer-num {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 0.65rem; font-weight: bold; color: #888; white-space: nowrap;
+    }
+
+    .timer-hms {
+      font-size: 1.6rem; font-weight: 800; color: #888;
+      letter-spacing: 2px; font-family: monospace;
+    }
+
+    .status-pill {
+      padding: 4px 12px; border-radius: 20px;
+      font-size: 0.78rem; font-weight: 600; white-space: nowrap;
+    }
+    .status-pill.waiting  { background: rgba(100,100,100,0.2); color: #aaa; border: 1px solid #555; }
+    .status-pill.active   { background: rgba(0,212,170,0.2); color: #00d4aa; border: 1px solid #00d4aa; }
+    .status-pill.paused   { background: rgba(255,165,0,0.2); color: #ffa500; border: 1px solid #ffa500; }
+    .status-pill.done     { background: rgba(0,212,170,0.2); color: #00d4aa; border: 1px solid #00d4aa; }
+
+    /* ── header-এর নিচে বাকি সব content — scroll নেই ── */
+    .page-body {
+      position: fixed;
+      top: 72px; left: 0; right: 0; bottom: 0;
+      overflow: hidden;
+      display: flex; flex-direction: column; align-items: center;
+    }
+
+    .container {
+      width: 100%; max-width: 520px;
+      padding: 12px 16px 0;
+      display: flex; flex-direction: column; gap: 10px;
+      overflow: hidden; flex-shrink: 0;
+    }
+
+    .task-link-box {
+      padding: 18px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .task-link-box h3 {
+      font-size: 0.8rem; color: rgba(255,255,255,0.5);
+      margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px;
+    }
+
+    .task-link { color: #00d4aa; word-break: break-all; font-size: 0.9rem; text-decoration: none; }
+    .task-link:hover { text-decoration: underline; }
+
+    .open-link-btn {
+      display: block; width: 100%; margin-top: 14px; padding: 14px;
+      background: linear-gradient(135deg, #00d4aa, #00a07c);
+      color: #fff; border: none; border-radius: 10px;
+      font-size: 1.05rem; font-weight: 700; cursor: pointer;
+      text-align: center; transition: opacity 0.2s, transform 0.1s;
+      letter-spacing: 0.5px;
+    }
+    .open-link-btn:hover:not(:disabled) { opacity: 0.9; transform: scale(1.01); }
+    .open-link-btn:disabled {
+      background: linear-gradient(135deg, #2a5a50, #1a4038);
+      color: rgba(255,255,255,0.5); cursor: not-allowed; transform: none;
+    }
+
+    .info-box {
+      padding: 14px 16px;
+      background: rgba(0,100,255,0.08);
+      border: 1px solid rgba(0,150,255,0.3);
+      border-radius: 10px;
+      font-size: 0.88rem; color: #80b8ff; text-align: center;
+      line-height: 1.6;
+    }
+
+    /* ── iframe container — শুধু এইটুকু scroll হয় ── */
+    .iframe-section {
+      width: 100%; max-width: 520px;
+      flex: 1; overflow: hidden;
+      padding: 0 16px 12px;
+      display: none;
+    }
+    .iframe-section.visible { display: flex; flex-direction: column; }
+
+    /* iframe-এর বাইরের বাক্স — overflow:hidden দিয়ে "clip" করা */
+    #iframeContainer {
+      width: 100%; flex: 1;
+      overflow: hidden; position: relative;
+      border-radius: 10px;
+      border: 4px solid #00d4aa;
+      background: #fff;
+    }
+
+    /* iframe নিজে — translateY দিয়ে উপর-নিচ হয় (simulated scroll) */
+    #taskIframe {
+      width: 100%; height: 100%;
+      border: none; display: block;
+      /* transform দিয়ে scroll simulate হবে, position absolute দরকার নেই */
+    }
+
+    /* instructions: সংক্ষিপ্ত, scroll নেই */
+    .scroll-area {
+      width: 100%; padding: 10px 14px;
+      background: rgba(255,255,255,0.04);
+      border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
+      flex-shrink: 0;
+    }
+    .scroll-content p {
+      margin-bottom: 4px; line-height: 1.5;
+      color: rgba(255,255,255,0.45); font-size: 0.82rem;
+    }
+    .scroll-content h4 { color: rgba(0,212,170,0.6); margin-bottom: 6px; font-size: 0.85rem; }
+
+    .success-box {
+      display: none; padding: 25px;
+      background: rgba(0,212,170,0.15); border: 2px solid #00d4aa;
+      border-radius: 12px; text-align: center;
+    }
+    .success-box.show { display: block; }
+    .success-icon { font-size: 3rem; margin-bottom: 10px; }
+    .success-box h2 { font-size: 1.4rem; color: #00d4aa; margin-bottom: 8px; }
+
+    .coin-badge {
+      display: inline-block; padding: 6px 18px;
+      background: linear-gradient(135deg, #ffd700, #ffa500);
+      color: #000; border-radius: 20px;
+      font-weight: bold; font-size: 1.1rem; margin-top: 10px;
+    }
+
+    .error-box {
+      display: none; padding: 18px;
+      background: rgba(255,80,80,0.1); border: 1px solid rgba(255,80,80,0.4);
+      border-radius: 12px; text-align: center; color: #ff8080;
+    }
+    .error-box.show { display: block; }
+  </style>
+</head>
+<body>
+
+  <div class="floating-timer" id="floatingTimer">
+    <div class="brand">🎯 L1 Earn</div>
+    <div class="timer-display">
+      <div class="timer-ring">
+        <svg viewBox="0 0 52 52">
+          <circle class="bg-c" cx="26" cy="26" r="22" />
+          <circle class="prog-c" id="progressCircle" cx="26" cy="26" r="22" />
+        </svg>
+        <div class="timer-num" id="timerPercent">–</div>
+      </div>
+      <div class="timer-hms" id="timerHMS">–:––:––</div>
+    </div>
+    <div class="status-pill waiting" id="statusPill">⏳ Waiting</div>
+  </div>
+
+  <!-- header-এর নিচে সব content, পেজ scroll নেই -->
+  <div class="page-body">
+
+    <!-- task link + button -->
+    <div class="container">
+
+      <div class="task-link-box" id="taskLinkBox">
+        <h3>Task Link</h3>
+        <div id="taskLinkText">Loading...</div>
+        <button id="openLinkBtn" class="open-link-btn" disabled>🔗 Open Link &amp; Start Timer</button>
+      </div>
+
+      <div class="info-box" id="infoBox">
+        ⚡ Click <strong>"Open Link &amp; Start Timer"</strong> above to begin.<br>
+        The task will load below and your timer will start.
+      </div>
+
+      <div class="scroll-area" id="instructionBox">
+        <div class="scroll-content">
+          <h4>📋 Instructions</h4>
+          <p>Stay on this page while the timer counts down. Do not close or leave.</p>
+          <p>Once the timer finishes, coins are added to your balance automatically.</p>
+        </div>
+      </div>
+
+      <div class="success-box" id="successBox">
+        <div class="success-icon">🎉</div>
+        <h2>Task Complete!</h2>
+        <p>You have successfully completed the task.</p>
+        <div class="coin-badge" id="coinBadge">+1 Coin Earned! 💰</div>
+      </div>
+
+      <div class="error-box" id="errorBox">
+        <p id="errorText">⚠️ Something went wrong.</p>
+      </div>
+
+    </div>
+
+    <!-- iframe section — শুধু এইটুকু scroll হবে (simulated) -->
+    <div class="iframe-section" id="iframeSection">
+      <div id="iframeContainer">
+        <iframe
+          id="taskIframe"
+          src="about:blank"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        ></iframe>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const CIRCUMFERENCE = 2 * Math.PI * 22;
+
+    const params    = new URLSearchParams(window.location.search);
+    const taskId    = params.get('taskId');
+    const userId    = params.get('userId');
+
+    const progressCircle  = document.getElementById('progressCircle');
+    const timerHMS        = document.getElementById('timerHMS');
+    const timerPercent    = document.getElementById('timerPercent');
+    const statusPill      = document.getElementById('statusPill');
+    const successBox      = document.getElementById('successBox');
+    const errorBox        = document.getElementById('errorBox');
+    const errorText       = document.getElementById('errorText');
+    const taskLinkText    = document.getElementById('taskLinkText');
+    const openLinkBtn     = document.getElementById('openLinkBtn');
+    const coinBadge       = document.getElementById('coinBadge');
+    const iframeSection   = document.getElementById('iframeSection');
+    const iframeContainer = document.getElementById('iframeContainer');
+    const taskIframe      = document.getElementById('taskIframe');
+    const infoBox         = document.getElementById('infoBox');
+    const instructionBox  = document.getElementById('instructionBox');
+
+    progressCircle.style.strokeDasharray  = CIRCUMFERENCE;
+    progressCircle.style.strokeDashoffset = CIRCUMFERENCE; // empty ring at start
+
+    let TOTAL_TIME    = 20;
+    let timeLeft      = 0;
+    let timerRunning  = false;
+    let completed     = false;
+    let timerInterval = null;
+    let taskLink      = '';
+
+    // ── Display helpers ──────────────────────────────────────────────────────
+    function formatHMS(secs) {
+      const h = Math.floor(secs / 3600);
+      const m = Math.floor((secs % 3600) / 60);
+      const s = secs % 60;
+      return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+
+    function updateDisplay() {
+      timerHMS.textContent = formatHMS(Math.max(0, timeLeft));
+      const fraction = timeLeft / TOTAL_TIME;
+      const offset   = CIRCUMFERENCE * (1 - fraction);
+      progressCircle.style.strokeDashoffset = offset;
+      timerPercent.textContent = Math.round(fraction * 100) + '%';
+
+      if (fraction > 0.5) {
+        progressCircle.style.stroke = '#00d4aa';
+        timerHMS.style.color        = '#00d4aa';
+        timerPercent.style.color    = '#00d4aa';
+      } else if (fraction > 0.25) {
+        progressCircle.style.stroke = '#ffa500';
+        timerHMS.style.color        = '#ffa500';
+        timerPercent.style.color    = '#ffa500';
+      } else {
+        progressCircle.style.stroke = '#ff5050';
+        timerHMS.style.color        = '#ff5050';
+        timerPercent.style.color    = '#ff5050';
+      }
+    }
+
+    function setStatus(state) {
+      statusPill.className = 'status-pill ' + state;
+      const labels = { waiting: '⏳ Waiting', active: '⏳ Active', paused: '⏸️ Paused', done: '✅ Done!' };
+      statusPill.textContent = labels[state] || state;
+    }
+
+    // ── Human-like auto-scroll ───────────────────────────────────────────────
+    // শুধু iframe-এর ভেতরে scroll করে — পেজ কখনো নড়ে না
+    function randomBetween(min, max) { return Math.random() * (max - min) + min; }
+
+    let simulatedScrollY = 0;  // fallback translateY এর জন্য track
+
+    function doIframeScroll(direction, move) {
+      // প্রথমে চেষ্টা: iframe.contentWindow.scrollBy (same-origin হলে কাজ করবে)
+      try {
+        taskIframe.contentWindow.scrollBy(0, direction * move);
+        return; // সফল হলে এখানেই শেষ
+      } catch (e) {
+        // cross-origin blocked — fallback এ যাও
+      }
+      // Fallback: iframe-কে translateY দিয়ে সরাও (visual scroll effect)
+      simulatedScrollY += direction * move;
+      // সীমার মধ্যে রাখো (অনেক বেশি উপরে/নিচে না যায়)
+      simulatedScrollY = Math.max(-800, Math.min(0, simulatedScrollY));
+      taskIframe.style.transform = `translateY(${simulatedScrollY}px)`;
+    }
+
+    function humanScroll() {
+      if (completed) return;
+      const downSteps = Math.floor(randomBetween(3, 6));
+      const upSteps   = Math.floor(randomBetween(1, 3));
+      let stepsDone   = 0;
+      let goingDown   = true;
+
+      function nextStep() {
+        if (completed) return;
+        if (goingDown && stepsDone >= downSteps) {
+          goingDown = false; stepsDone = 0;
+        } else if (!goingDown && stepsDone >= upSteps) {
+          goingDown = true; stepsDone = 0;
+          setTimeout(nextStep, randomBetween(1500, 3000));
+          return;
+        }
+        const direction  = goingDown ? 1 : -1;
+        const distance   = randomBetween(60, 180);
+        const frameDist  = randomBetween(2, 6);
+        const frameDelay = randomBetween(12, 35);
+        let scrolled = 0;
+
+        function scrollFrame() {
+          if (completed) return;
+          if (scrolled >= distance) {
+            stepsDone++;
+            setTimeout(nextStep, randomBetween(1000, 3000));
+            return;
+          }
+          const move = Math.min(frameDist, distance - scrolled);
+          doIframeScroll(direction, move);  // ← শুধু iframe scroll
+          scrolled += move;
+          setTimeout(scrollFrame, frameDelay);
+        }
+        scrollFrame();
+      }
+      setTimeout(nextStep, 1500);
+    }
+
+    // ── Timer logic ──────────────────────────────────────────────────────────
+    function startTimer() {
+      if (timerInterval || completed) return;
+      timerRunning = true;
+      setStatus('active');
+      timerInterval = setInterval(() => {
+        if (!timerRunning || completed) return;
+        timeLeft--;
+        updateDisplay();
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          completeTask();
+        }
+      }, 1000);
+    }
+
+    // Pause timer when tab is not visible, resume when back
+    document.addEventListener('visibilitychange', () => {
+      if (completed || !timerInterval) return;
+      if (document.hidden) {
+        timerRunning = false;
+        setStatus('paused');
+      } else {
+        timerRunning = true;
+        setStatus('active');
+      }
+    });
+
+    // ── Open Link button click ───────────────────────────────────────────────
+    openLinkBtn.addEventListener('click', () => {
+      if (openLinkBtn.disabled || completed || !taskLink) return;
+
+      // বাটন disable, info box লুকাও, instruction box লুকাও
+      openLinkBtn.disabled        = true;
+      openLinkBtn.textContent     = '⏳ Loading task...';
+      infoBox.style.display       = 'none';
+      instructionBox.style.display = 'none';
+
+      // iframe-এ task link লোড করো এবং দেখাও
+      simulatedScrollY            = 0;
+      taskIframe.style.transform  = 'translateY(0px)';
+      taskIframe.src              = taskLink;
+      iframeSection.classList.add('visible');
+
+      // iframe লোড হলে timer শুরু
+      taskIframe.onload = () => {
+        openLinkBtn.textContent = '✅ Task Opened';
+        timeLeft = TOTAL_TIME;
+        updateDisplay();
+        startTimer();
+        humanScroll();
+      };
+
+      // Fallback: ২.৫ সেকেন্ড পরেও timer না শুরু হলে start করো
+      // (cross-origin iframe onload fire নাও করতে পারে)
+      setTimeout(() => {
+        if (!timerInterval && !completed) {
+          openLinkBtn.textContent = '✅ Task Opened';
+          timeLeft = TOTAL_TIME;
+          updateDisplay();
+          startTimer();
+          humanScroll();
+        }
+      }, 2500);
+    });
+
+    // ── Task completion ───────────────────────────────────────────────────────
+    async function completeTask() {
+      if (completed) return;
+      completed = true;
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      setStatus('done');
+      timerHMS.textContent = '00:00:00';
+      progressCircle.style.strokeDashoffset = CIRCUMFERENCE;
+
+      try {
+        const res  = await fetch('/api/complete-task', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ taskId, userId }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          infoBox.style.display = 'none';
+          iframeSection.classList.remove('visible');
+          successBox.classList.add('show');
+          coinBadge.textContent = `Total Coins: ${data.coins} 💰`;
+        } else {
+          showError(data.message || 'Failed to complete task.');
+        }
+      } catch (e) {
+        showError('Failed to reach server.');
+      }
+    }
+
+    function showError(msg) {
+      errorText.textContent = '⚠️ ' + msg;
+      errorBox.classList.add('show');
+    }
+
+    // ── Load task data ────────────────────────────────────────────────────────
+    async function loadConfig() {
+      try {
+        const res  = await fetch('/api/config');
+        const data = await res.json();
+        if (data.success && data.taskDuration) {
+          TOTAL_TIME = data.taskDuration;
+        }
+      } catch (e) {}
+    }
+
+    async function loadTask() {
+      if (!taskId) { showError('Task ID not found.'); return; }
+      try {
+        const res  = await fetch(`/api/task/${taskId}`);
+        const data = await res.json();
+        if (data.success && data.task) {
+          taskLink = data.task.link;
+          taskLinkText.innerHTML = `<a class="task-link" href="${taskLink}" target="_blank">${taskLink}</a>`;
+          openLinkBtn.disabled   = false;
+        } else {
+          taskLinkText.textContent = 'Task not found';
+          showError('This task is no longer available.');
+        }
+      } catch (e) {
+        taskLinkText.textContent = 'Failed to load';
+        showError('Could not load task. Please try again.');
+      }
+    }
+
+    // ── Init ──────────────────────────────────────────────────────────────────
+    async function init() {
+      await loadConfig();
+      await loadTask();
+      // Timer stays at –:––:–– until button clicked — do NOT start here
+    }
+
+    init();
+  </script>
+
+</body>
+</html>
